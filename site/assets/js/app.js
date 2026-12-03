@@ -700,34 +700,81 @@
 
   // ---------- รายงาน SAR ----------
   function renderSar() {
+    const m = reportModel(CFG, { results: S.results, verdicts: S.verdicts, notes: S.notes, evidence: S.evidence });
+    const issues = m.standards.flatMap((s) => s.issues);
+    const doneStd = m.standards.filter((s) => s.level).length;
+    const doneIss = issues.filter((i) => i.level).length;
+    const meter = (lv) => `<span class="sar-meter" aria-hidden="true">${[1, 2, 3, 4, 5].map((k) => `<i class="${lv && k <= lv ? `on lv${lv}` : ""}"></i>`).join("")}</span>`;
+    const metChip = (t) => t ? `<span class="sar-met ${t === "บรรลุ" ? "ok" : "no"}">${t === "บรรลุ" ? "✓ บรรลุ" : "✗ ไม่บรรลุ"}</span>` : `<span class="sar-met none">ยังไม่มีผล</span>`;
+    const body = (i) => {
+      if (i.kind === "indicators") {
+        return `<div class="sar-table"><table>
+          <thead><tr><th class="c-no">ข้อ</th><th>ตัวชี้วัด</th><th class="c-n">ค่าเป้าหมาย</th><th class="c-n">ผล</th><th class="c-st">เทียบเป้าหมาย</th><th class="c-n">ปี ${esc(m.previousYear)}</th></tr></thead>
+          <tbody>${i.items.map((it) => `<tr>
+            <td class="c-no">${esc(it.no)}</td><td>${esc(it.name)}</td>
+            <td class="c-n">${esc(it.targetText)}</td>
+            <td class="c-n"><strong>${it.resultText ? esc(it.resultText) : "—"}</strong></td>
+            <td class="c-st">${metChip(it.met)}</td>
+            <td class="c-n muted">${esc(it.prevText)}</td></tr>`).join("")}</tbody></table></div>`;
+      }
+      if (i.kind === "checklist") {
+        return `<ul class="sar-checks">${i.items.map((it) => `<li class="${it.result === 1 ? "yes" : it.resultText ? "no" : ""}"><span class="tick" aria-label="${esc(it.resultText || "ยังไม่ประเมิน")}"></span><span><small>${esc(it.no)}</small> ${esc(it.name)}</span></li>`).join("")}</ul>`;
+      }
+      const it = i.items[0];
+      return `<div class="sar-rubric ${it.result ? "" : "empty"}">${it.resultText ? `<span class="sar-rubric-lv">${esc(it.resultText)}</span>` : ""}<p>${esc(it.name)}</p></div>`;
+    };
+
     $("#sar").innerHTML = `
-      <header class="sar-head">
-        <h2>รายงานผลการประเมินตนเองของสถานศึกษา (ร่าง)</h2>
-        <p>${esc(D.school.name)}<br>ปีการศึกษา ${AY}</p>
+      <header class="sar-cover">
+        <div>
+          <p class="sar-eyebrow">Self-Assessment Report · ฉบับร่าง</p>
+          <h2>รายงานผลการประเมินตนเองของสถานศึกษา</h2>
+          <p class="sar-school">${esc(m.school)}</p>
+          <p class="sar-year">ปีการศึกษา ${esc(m.year)}</p>
+        </div>
+        <dl class="sar-kpi">
+          <div><dt>มาตรฐานที่ประเมินแล้ว</dt><dd>${doneStd}<small>/${m.standards.length}</small></dd></div>
+          <div><dt>ประเด็นที่ประเมินแล้ว</dt><dd>${doneIss}<small>/${issues.length}</small></dd></div>
+          <div><dt>หลักฐานอ้างอิง</dt><dd>${m.evidence.length}<small> รายการ</small></dd></div>
+        </dl>
       </header>
-      <h3>สรุปผลการประเมินรายมาตรฐาน</h3>
-      <div class="table-wrap sar-summary"><table><thead><tr><th>มาตรฐาน</th><th>ค่าเป้าหมาย</th><th>ผลการประเมิน</th><th>ระดับคุณภาพ</th></tr></thead><tbody>
-        ${D.standards.map((s) => { const ss = standardScore(s); return `<tr><td>มาตรฐานที่ ${s.code} ${esc(s.name)}</td><td>${esc(s.targetText || "")}</td><td>${esc(ss.label)}</td><td>${levelBadge(ss.level)}</td></tr>`; }).join("")}
-      </tbody></table></div>
-      ${D.standards.map((s) => `
-        <section class="sar-std">
-          <h3>มาตรฐานที่ ${s.code} ${esc(s.name)} — ${levelBadge(standardLevel(s))}</h3>
-          ${s.issues.map((i) => {
-            const n = S.notes[i.code] || {};
-            const evs = S.evidence.filter((e) => e.issue === i.code);
-            return `<div class="sar-issue">
-              <h4>${i.code} ${esc(i.name)} ${levelBadge(issueLevel(i))}</h4>
-              <ul>${i.checklist ? i.checklist.map((t) => `<li>${Number(S.results[indKey(i, t)]) === 1 ? "✓" : "–"} ${esc(t.text)}</li>`).join("")
-                : i.rubric ? `<li>${has(S.results[indKey(i, RUBRIC)]) ? esc(i.rubric[Number(S.results[indKey(i, RUBRIC)]) - 1]) : "ยังไม่ประเมิน"}</li>`
-                : i.indicators.map((ind) => {
-                const v = S.results[indKey(i, ind)];
-                return `<li>${esc(ind.name)}: ผล ${fmtInd(ind, v)} / เป้าหมาย ${fmtTarget(ind)} <span class="hint">(ปี ${PY}: ${ind.prev == null ? "ตัวชี้วัดใหม่" : fmtInd(ind, ind.prev)})</span></li>`;
-              }).join("")}</ul>
-              ${n.strengths ? `<p><b>จุดเด่น:</b> ${esc(n.strengths)}</p>` : ""}
-              ${n.improve ? `<p><b>จุดที่ควรพัฒนา:</b> ${esc(n.improve)}</p>` : ""}
-              <p class="hint">หลักฐานอ้างอิง (${evs.length}): ${evs.map((e) => esc(e.id)).join(", ") || "—"}</p>
-            </div>`;
-          }).join("")}
+
+      <h3 class="sar-h">สรุปผลการประเมินรายมาตรฐาน</h3>
+      <div class="sar-cards">${m.standards.map((s) => `
+        <div class="sar-card lv${s.level || 0}" role="link" tabindex="0" data-jump="sar-std-${esc(s.code)}">
+          <span class="sar-card-no">มาตรฐานที่ ${esc(s.code)}</span>
+          <strong class="sar-card-name">${esc(s.name)}</strong>
+          <span class="sar-card-level">${levelBadge(s.level)}</span>
+          ${meter(s.level)}
+          <dl>
+            <div><dt>ค่าเป้าหมาย</dt><dd>${esc(s.targetText || "—")}</dd></div>
+            <div><dt>ผลการประเมิน</dt><dd>${esc(s.label || "—")}</dd></div>
+            <div><dt>ผลปี ${esc(m.previousYear)}</dt><dd>${esc(s.prevLevelName || "—")}</dd></div>
+          </dl>
+        </div>`).join("")}
+      </div>
+
+      ${m.standards.map((s) => `
+        <section class="sar-std" id="sar-std-${esc(s.code)}">
+          <header class="sar-std-head">
+            <span class="sar-std-no">${esc(s.code)}</span>
+            <div class="sar-std-title"><small>มาตรฐานที่ ${esc(s.code)}</small><h3>${esc(s.name)}</h3></div>
+            <div class="sar-std-level">${levelBadge(s.level)}${s.label ? `<small>${esc(s.label)}</small>` : ""}</div>
+          </header>
+          ${s.issues.map((i) => `
+            <article class="sar-issue lv${i.level || 0}">
+              <header>
+                <span class="sar-code">${esc(i.code)}</span>
+                <h4>${esc(i.name)}</h4>
+                <div class="sar-issue-level">${levelBadge(i.level)}${i.committeeLevelName ? `<small>ตัดสินโดยคณะกรรมการ</small>` : i.label ? `<small>${esc(i.label)}</small>` : ""}</div>
+              </header>
+              ${body(i)}
+              ${i.strengths || i.improve ? `<div class="sar-notes">
+                ${i.strengths ? `<div class="good"><b>จุดเด่น</b><p>${esc(i.strengths)}</p></div>` : ""}
+                ${i.improve ? `<div class="dev"><b>จุดที่ควรพัฒนา</b><p>${esc(i.improve)}</p></div>` : ""}
+              </div>` : ""}
+              <footer class="sar-ev"><span>หลักฐานอ้างอิง ${i.evidence.length} รายการ</span>${i.evidence.map((id) => `<code>${esc(id)}</code>`).join("")}</footer>
+            </article>`).join("")}
         </section>`).join("")}`;
   }
 
@@ -899,6 +946,14 @@
       e.currentTarget.setAttribute("aria-expanded", String(open));
     });
     $("#print-sar").addEventListener("click", () => window.print());
+    const jump = (e) => {
+      const c = e.target.closest("[data-jump]");
+      if (!c || (e.type === "keydown" && e.key !== "Enter")) return;
+      const t = document.getElementById(c.dataset.jump);
+      if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    $("#sar").addEventListener("click", jump);
+    $("#sar").addEventListener("keydown", jump);
     $("#word-sar").addEventListener("click", async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
