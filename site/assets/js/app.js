@@ -595,64 +595,101 @@
     const dis = editable ? "" : "disabled";
     $("#as-readonly").hidden = editable;
 
+    // จำนวนรายการที่กรอกแล้วของประเด็น
+    const filled = (i) => {
+      if (i.rubric) return [has(S.results[indKey(i, RUBRIC)]) ? 1 : 0, 1];
+      if (i.checklist) return [i.checklist.filter((t) => Number(S.results[indKey(i, t)]) === 1).length, i.checklist.length];
+      return [i.indicators.filter((t) => has(S.results[indKey(i, t)])).length, i.indicators.length];
+    };
+    const meter = (lv) => `<span class="as-meter" aria-hidden="true">${[1, 2, 3, 4, 5].map((k) => `<i class="${lv && k <= lv ? "on" : ""}"></i>`).join("")}</span>`;
+
     const body = (s, i) => {
       if (i.checklist) {
-        return `<ul class="checklist">${i.checklist.map((t, k) => {
+        return `<ul class="as-checks">${i.checklist.map((t, k) => {
           const key = indKey(i, t);
-          return `<li><label class="check"><input type="checkbox" data-result="${esc(key)}" ${Number(S.results[key]) === 1 ? "checked" : ""} ${dis}>
-            <span><span class="code">${i.code}.${k + 1}</span> ${esc(t.text)}</span></label></li>`;
+          const on = Number(S.results[key]) === 1;
+          return `<li><label class="as-check ${on ? "on" : ""}"><input type="checkbox" data-result="${esc(key)}" ${on ? "checked" : ""} ${dis}>
+            <span class="box" aria-hidden="true"></span>
+            <span class="txt"><span class="code">${i.code}.${k + 1}</span> ${esc(t.text)}</span></label></li>`;
         }).join("")}</ul>`;
       }
       if (i.rubric) {
         const key = indKey(i, RUBRIC);
-        return `<ul class="checklist rubric">${i.rubric.map((t, k) => ({ t, lv: k + 1 })).reverse().map(({ t, lv }) =>
-          `<li><label class="check"><input type="radio" name="rb-${i.code}" data-result="${key}" value="${lv}" ${String(S.results[key]) === String(lv) ? "checked" : ""} ${dis}>
-            <span>${levelBadge(lv)} ${esc(t)}</span></label></li>`).join("")}</ul>`;
+        return `<ul class="as-rubric">${i.rubric.map((t, k) => ({ t, lv: k + 1 })).reverse().map(({ t, lv }) => {
+          const on = String(S.results[key]) === String(lv);
+          return `<li><label class="as-rb lv${lv} ${on ? "on" : ""}"><input type="radio" name="rb-${i.code}" data-result="${key}" value="${lv}" ${on ? "checked" : ""} ${dis}>
+            <span class="as-rb-lv"><b>${lv}</b>${esc(levelInfo(lv).name)}</span><span class="txt">${esc(t)}</span></label></li>`;
+        }).join("")}</ul>`;
       }
-      return i.indicators.map((ind) => {
+      return `<div class="as-inds">${i.indicators.map((ind, k) => {
         const key = indKey(i, ind);
         const v = S.results[key] ?? "";
         const ok = metTarget(ind, v);
         const pct = !has(v) ? 0 : ind.dir === "min" ? Math.min(120, achievement(ind, v)) : Math.min(120, (Number(v) / ind.target) * 100);
-        return `<div class="as-ind">
+        return `<div class="as-ind ${ok == null ? "" : ok ? "is-ok" : "is-miss"}">
+          <span class="as-ind-no">${k + 1}</span>
           <span class="as-ind-name">${esc(ind.name)}</span>
-          <span class="as-ind-target"><span>เป้าหมาย <b>${fmtTarget(ind)}</b></span><small>ปี ${PY}: ${ind.prev == null ? "ตัวชี้วัดใหม่" : fmtInd(ind, ind.prev)}</small></span>
-          <label class="as-ind-input">ผล <input type="number" step="any" min="0" data-result="${esc(key)}" value="${esc(v)}" ${dis}>${ind.unit && ind.unit !== "%" ? `<small>${esc(ind.unit)}</small>` : ""}</label>
-          <span class="bar ${ok === false ? "miss" : ""}" aria-hidden="true"><i class="${ok == null ? "" : ok ? "lv5" : "lv1"}" style="width:${pct / 1.2}%"></i><em></em></span>
-          <span class="status ${ok == null ? "" : ok ? "ok" : "miss"}">${ok == null ? "" : ok ? "บรรลุเป้าหมาย" : "ต่ำกว่าเป้าหมาย"}</span>
+          <span class="as-ind-target"><small>เป้าหมาย</small><b>${fmtTarget(ind)}</b><small>ปี ${PY}: ${ind.prev == null ? "ตัวชี้วัดใหม่" : fmtInd(ind, ind.prev)}</small></span>
+          <label class="as-ind-input"><small>ผล${ind.unit && ind.unit !== "%" ? ` (${esc(ind.unit)})` : ""}</small><input type="number" step="any" min="0" inputmode="decimal" data-result="${esc(key)}" value="${esc(v)}" placeholder="—" ${dis}></label>
+          <span class="as-ind-status">
+            <span class="bar ${ok === false ? "miss" : ""}" aria-hidden="true"><i class="${ok == null ? "" : ok ? "lv4" : "lv1"}" style="width:${pct / 1.2}%"></i><em></em></span>
+            <span class="status ${ok == null ? "" : ok ? "ok" : "miss"}">${ok == null ? "ยังไม่กรอกผล" : ok ? "✓ บรรลุเป้าหมาย" : "✗ ต่ำกว่าเป้าหมาย"}</span>
+          </span>
         </div>`;
-      }).join("");
+      }).join("")}</div>`;
     };
 
-    $("#assessment-list").innerHTML = D.standards.map((s) => {
+    const overview = D.standards.map((s) => {
+      const ss = standardScore(s);
+      const done = s.issues.filter((i) => issueLevel(i)).length;
+      return `<div class="as-ov lv${ss.level || 0}" role="link" tabindex="0" data-jump="as-std-${s.code}">
+        <span class="as-ov-no">มาตรฐานที่ ${s.code}</span>
+        <strong>${esc(s.name)}</strong>
+        <span class="as-ov-row">${levelBadge(ss.level)}<small>${esc(ss.label || "")}</small></span>
+        ${meter(ss.level)}
+        <small class="as-ov-prog">ประเมินแล้ว ${done}/${s.issues.length} ประเด็น</small>
+      </div>`;
+    }).join("");
+
+    $("#assessment-list").innerHTML = `<div class="as-overview">${overview}</div>` + D.standards.map((s) => {
       const ss = standardScore(s);
       return `
-      <div class="panel as-std">
-        <div class="as-head"><h2><span class="std-no">มาตรฐานที่ ${s.code}</span> ${esc(s.name)}</h2>
-          <div class="as-score"><span class="hint">${esc(ss.label)}</span>${levelBadge(ss.level)}</div></div>
-        <p class="criteria as-criteria">${esc(s.criteria || "")}</p>
+      <section class="as-std" id="as-std-${s.code}">
+        <header class="as-head">
+          <span class="as-std-no">${s.code}</span>
+          <div class="as-head-title"><small>มาตรฐานที่ ${s.code}</small><h2>${esc(s.name)}</h2></div>
+          <div class="as-score">${levelBadge(ss.level)}${ss.label ? `<small>${esc(ss.label)}</small>` : ""}</div>
+        </header>
+        ${s.criteria ? `<p class="as-criteria"><b>เกณฑ์การตัดสิน</b> ${esc(s.criteria)}</p>` : ""}
         ${s.issues.map((i) => {
           const sc = issueScore(i);
           const it = issueTarget(i);
+          const lv = issueLevel(i);
           const n = S.notes[i.code] || {};
-          return `<div class="as-issue">
-            <div class="as-issue-head"><div><span class="code">${i.code}</span> <strong>${esc(i.name)}</strong>
-              ${it != null ? `<small class="hint">เป้าหมายประเด็น ร้อยละ ${fmt(it)}</small>` : ""}</div>
-              <div class="as-score"><span class="hint">${esc(sc.label || "")}</span>${levelBadge(issueLevel(i))}</div></div>
+          const [f, t] = filled(i);
+          const byCommittee = has(S.verdicts[i.code]);
+          return `<article class="as-issue lv${lv || 0}">
+            <header class="as-issue-head">
+              <span class="as-code">${i.code}</span>
+              <div class="as-issue-title"><h3>${esc(i.name)}</h3>
+                <div class="as-tags">${it != null ? `<span class="as-tag">เป้าหมายประเด็น ร้อยละ ${fmt(it)}</span>` : ""}<span class="as-tag ${f === t ? "done" : ""}">${i.checklist ? "ปฏิบัติได้" : "กรอกแล้ว"} ${f}/${t}</span></div>
+              </div>
+              <div class="as-score">${levelBadge(lv)}${byCommittee ? `<small>ตัดสินโดยคณะกรรมการ</small>` : sc.label ? `<small>${esc(sc.label)}</small>` : ""}</div>
+            </header>
             ${body(s, i)}
             <div class="as-verdict">
-              <label>ระดับที่คณะกรรมการตัดสิน
+              <label class="as-v-level">ระดับที่คณะกรรมการตัดสิน
                 <select data-verdict="${i.code}" ${dis}>
                   <option value="">ตามเกณฑ์ (${sc.level ? sc.level + " " + levelInfo(sc.level).name : "—"})</option>
                   ${D.levels.map((l) => `<option value="${l.level}" ${String(S.verdicts[i.code]) === String(l.level) ? "selected" : ""}>${l.level} ${esc(l.name)}</option>`).join("")}
                 </select>
               </label>
-              <label>จุดเด่น<textarea rows="2" data-note="${i.code}" data-field="strengths" ${dis}>${esc(n.strengths)}</textarea></label>
-              <label>จุดที่ควรพัฒนา<textarea rows="2" data-note="${i.code}" data-field="improve" ${dis}>${esc(n.improve)}</textarea></label>
+              <label class="as-v-good">จุดเด่น<textarea rows="2" data-note="${i.code}" data-field="strengths" placeholder="สิ่งที่ทำได้ดีในประเด็นนี้" ${dis}>${esc(n.strengths)}</textarea></label>
+              <label class="as-v-dev">จุดที่ควรพัฒนา<textarea rows="2" data-note="${i.code}" data-field="improve" placeholder="สิ่งที่ควรปรับปรุงในปีถัดไป" ${dis}>${esc(n.improve)}</textarea></label>
             </div>
-          </div>`;
+          </article>`;
         }).join("")}
-      </div>`;
+      </section>`;
     }).join("");
   }
 
@@ -953,6 +990,8 @@
       if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
     };
     $("#sar").addEventListener("click", jump);
+    $("#assessment-list").addEventListener("click", jump);
+    $("#assessment-list").addEventListener("keydown", jump);
     $("#sar").addEventListener("keydown", jump);
     $("#word-sar").addEventListener("click", async (e) => {
       const btn = e.currentTarget;
