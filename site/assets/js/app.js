@@ -292,42 +292,100 @@
   // ---------- ข้อมูลโรงเรียน ----------
   function renderSchool() {
     const sc = D.school;
-    $("#school-profile").innerHTML = [...sc.profile, ["คำขวัญ", sc.motto], ["ปรัชญา", sc.philosophy], ["วิสัยทัศน์", sc.vision],
-      ["เอกลักษณ์ของโรงเรียน", sc.schoolIdentity], ["อัตลักษณ์ของนักเรียน", sc.studentIdentity]]
-      .map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
+    const P = Object.fromEntries(sc.profile);
+    const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+    const I = {
+      pin: "M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+      phone: "M6.6 3h3l1.5 4.5-2 1.3a11 11 0 0 0 6.1 6.1l1.3-2 4.5 1.5v3A2 2 0 0 1 19 19.6 16.6 16.6 0 0 1 4.4 5 2 2 0 0 1 6.6 3z",
+      fax: "M6 9V3h12v6M6 17H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-2M7 14h10v7H7z",
+      mail: "M3 6h18v12H3zM3 7l9 6 9-6",
+      web: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z",
+      fb: "M14 8h3V4h-3a4 4 0 0 0-4 4v2H8v4h2v7h4v-7h3l1-4h-4V8z",
+    };
+    const contact = [
+      ["pin", "ที่ตั้ง", P["ที่ตั้ง"], `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(sc.name || P["ชื่อสถานศึกษา"])}`],
+      ["phone", "โทรศัพท์", P["โทรศัพท์"], `tel:${String(P["โทรศัพท์"] || "").replace(/-(\d)$/, "").replace(/\D/g, "")}`],
+      ["fax", "โทรสาร", P["โทรสาร"]],
+      ["mail", "Email", P["Email"], `mailto:${P["Email"]}`],
+      ["web", "เว็บไซต์", P["เว็บไซต์"], `https://${P["เว็บไซต์"]}`],
+      ["fb", "Facebook", P["Facebook"], `https://www.facebook.com/${P["Facebook"]}`],
+    ].filter((c) => c[2]);
+    const stats = [
+      ["พื้นที่", P["พื้นที่"]],
+      ["ระดับชั้นที่เปิดสอน", "ม.1 – ม.6"],
+      ["เขตพื้นที่บริการ", sc.serviceArea || P["เขตพื้นที่บริการ"]],
+      ["ชื่อย่อ", `${P["ชื่อย่อภาษาไทย"] || ""} · ${P["ชื่อย่อภาษาอังกฤษ"] || ""}`],
+    ].filter((x) => x[1]);
+    const statements = [
+      ["คำขวัญ", sc.motto], ["ปรัชญา", sc.philosophy],
+      ["เอกลักษณ์ของโรงเรียน", sc.schoolIdentity], ["อัตลักษณ์ของนักเรียน", sc.studentIdentity],
+    ];
+    const ext = (u) => /^https?:/.test(u) ? ` target="_blank" rel="noopener"` : "";
 
-    $("#school-symbols").innerHTML = `
-      <section class="panel sym">
-        <h3>สีประจำโรงเรียน</h3>
-        <div class="swatches">${sc.colors.map((c) => `<div class="swatch"><i style="background:${c.hex}"></i><div><strong>${esc(c.name)}</strong><span>${esc(c.meaning)}</span></div></div>`).join("")}</div>
-      </section>
-      <section class="panel sym">
-        <h3>ค่านิยมองค์กร ${esc(sc.values.name)}</h3>
-        <dl class="values">${sc.values.items.map(([l, en, th]) => `<div><dt>${esc(l)}</dt><dd><strong>${esc(en)}</strong><span>${esc(th)}</span></dd></div>`).join("")}</dl>
-      </section>
-      <section class="panel sym">
-        <h3>ตราประจำโรงเรียน</h3>
-        <p>${esc(sc.crest[0])}</p>
-        <ul>${sc.crest.slice(1).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-      </section>
-      <section class="panel sym">
-        <h3>ต้นไม้ประจำโรงเรียน: ${esc(sc.tree.name)}</h3>
-        <dl class="facts">${sc.tree.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
-      </section>`;
+    $("#school-view").innerHTML = `
+      <header class="sch-hero">
+        <div class="sch-hero-main">
+          <div class="sch-seal" aria-hidden="true"><span>${esc(P["ชื่อย่อภาษาไทย"] || "")}</span></div>
+          <div>
+            <p class="sch-eyebrow">รหัสสถานศึกษา ${esc(P["รหัสสถานศึกษา"] || "")}</p>
+            <h2 class="sch-name">${esc(P["ชื่อสถานศึกษา"] || "")}</h2>
+            <p class="sch-en">${esc(P["ชื่อภาษาอังกฤษ"] || "")}</p>
+            <p class="sch-aff">${esc(P["สังกัด"] || "")}</p>
+          </div>
+        </div>
+        <dl class="sch-stats">${stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+      </header>
+
+      <div class="sch-row">
+        <section class="sch-card sch-contact">
+          <h3>ติดต่อโรงเรียน</h3>
+          <ul>${contact.map(([ic, k, v, href]) => `<li><span class="sch-ic">${icon(I[ic])}</span><div><small>${esc(k)}</small>${href ? `<a href="${esc(href)}"${ext(href)}>${esc(v)}</a>` : `<span>${esc(v)}</span>`}</div></li>`).join("")}</ul>
+          <p class="sch-area"><small>เขตพื้นที่บริการ</small>${esc(P["เขตพื้นที่บริการ"] || "")}</p>
+        </section>
+        <section class="sch-card sch-vision">
+          <p class="sch-kicker">วิสัยทัศน์</p>
+          <blockquote>${esc(sc.vision)}</blockquote>
+          <dl class="sch-statements">${statements.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+        </section>
+      </div>
+
+      <h2 class="sch-h2">ค่านิยมองค์กร ${esc(sc.values.name)}</h2>
+      <ol class="sch-values">${sc.values.items.map(([l, en, th]) => `<li><b>${esc(l)}</b><strong>${esc(en)}</strong><span>${esc(th)}</span></li>`).join("")}</ol>
+
+      <h2 class="sch-h2">สัญลักษณ์ประจำโรงเรียน</h2>
+      <div class="sch-symbols">
+        <section class="sch-card">
+          <h3>สีประจำโรงเรียน</h3>
+          <div class="sch-colors">${sc.colors.map((c) => `<div class="sch-color" style="--c:${esc(c.hex)}"><i></i><div><strong>${esc(c.name)}</strong><span>${esc(c.meaning)}</span></div></div>`).join("")}</div>
+        </section>
+        <section class="sch-card">
+          <h3>ตราประจำโรงเรียน</h3>
+          <p class="sch-note">${esc(sc.crest[0])}</p>
+          <ul class="sch-list">${sc.crest.slice(1).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        </section>
+        <section class="sch-card sch-tree">
+          <h3>ต้นไม้ประจำโรงเรียน</h3>
+          <p class="sch-tree-name">${esc(sc.tree.name)}</p>
+          <dl class="sch-facts">${sc.tree.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+        </section>
+      </div>`;
 
     const A = D.admin;
     $("#admin-structure").innerHTML = `
-      <div class="admin">
-        <div class="admin-top">
-          <ul class="admin-side">${A.boards.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-          <div class="admin-head">${esc(A.head)}</div>
-          <ul class="admin-side partners">${A.partners.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      <div class="org2">
+        <div class="org2-top">
+          <ul class="org2-side left">${A.boards.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+          <div class="org2-head">${esc(A.head)}</div>
+          <ul class="org2-side right">${A.partners.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
         </div>
-        <ol class="admin-groups">${A.groups.map((g) => `
-          <li class="admin-group"><h3>${esc(g.name)}</h3>
-            ${g.sections.map((sec) => `<div class="admin-sec"><h4>${esc(sec.name)}</h4>
-              <ol>${sec.units.map((u) => `<li class="${/ประกันคุณภาพ/.test(u) ? "hl" : ""}">${esc(u)}</li>`).join("")}</ol></div>`).join("")}
-          </li>`).join("")}</ol>
+        <ol class="org2-groups">${A.groups.map((g, gi) => {
+          const n = g.sections.reduce((t, s) => t + s.units.length, 0);
+          return `<li class="org2-group">
+            <header><span class="org2-no">${gi + 1}</span><h3>${esc(g.name)}</h3><small>${n} งาน</small></header>
+            <div class="org2-body">${g.sections.map((sec) => `<div class="org2-sec"><h4>${esc(sec.name)}</h4>
+              <ol>${sec.units.map((u) => `<li${/ประกันคุณภาพ/.test(u) ? ` class="hl"` : ""}>${esc(u)}</li>`).join("")}</ol></div>`).join("")}</div>
+          </li>`;
+        }).join("")}</ol>
       </div>`;
   }
 
